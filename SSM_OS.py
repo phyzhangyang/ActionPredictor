@@ -17,12 +17,10 @@ class SSM_OS(Action):
     """
     parameters = ("ms", "ls", "lhs")
 
-    def __init__(self, ms, ls, lhs, Tc, Tmin, *, rho_vac=None, delta_v=None,
+    def __init__(self, ms, ls, lhs, Tc=None, Tmin=None, *, rho_vac=None, delta_v=None,
                  vacuum=None, **cosmology):
+        self.Tc, self.Tmin = self._bounds(Tc, Tmin)
         self.ms, self.ls, self.lhs = self._parameters(ms, ls, lhs)
-        self.Tc, self.Tmin = map(float, (Tc, Tmin))
-        if not (0 <= self.Tmin < self.Tc < np.inf and self.Tc-self.Tmin >= 2.):
-            raise ValueError("Require finite Tmin >= 0 and Tc - Tmin >= 2 GeV")
         self.is_FOPT = True  # The supplied bounds certify the selected channel.
         self.rho_vac = None if rho_vac is None else float(rho_vac)
         if vacuum is None:
@@ -40,6 +38,18 @@ class SSM_OS(Action):
         super().__init__(vacuum=vacuum, **cosmology)
 
     @staticmethod
+    def _bounds(Tc, Tmin):
+        if Tc is None or Tmin is None:
+            raise ValueError("SSM_OS requires both Tc and Tmin in GeV. Compute them with PhaseTracer first.")
+        try:
+            tc, tm = float(Tc), float(Tmin)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("SSM_OS requires numeric Tc and Tmin in GeV") from exc
+        if not (0 <= tm < tc < np.inf and tc - tm >= 2.):
+            raise ValueError("SSM_OS requires finite Tc and Tmin with Tmin >= 0 and Tc - Tmin >= 2 GeV")
+        return tc, tm
+
+    @staticmethod
     def _parameters(ms, ls, lhs):
         ms, ls, lhs = map(float, (ms, ls, lhs))
         if not (10 <= ms <= 120 and .01 <= ls <= .2 and .15 <= lhs <= .6):
@@ -47,8 +57,9 @@ class SSM_OS(Action):
         return ms, ls, lhs
 
     @classmethod
-    def from_phasetracer(cls, ms, ls, lhs, executable, **cosmology):
-        """Run the supplied phase_endpoints driver once, without computing actions."""
+    def from_phasetracer(cls, ms, ls, lhs, executable, *, Tc=None, Tmin=None, **cosmology):
+        """Check the required bounds and load thermodynamics for the same transition."""
+        tc, tm = cls._bounds(Tc, Tmin)
         params = cls._parameters(ms, ls, lhs)
         try:
             result = subprocess.run([str(Path(executable).expanduser().resolve()), *map(str, params)],
@@ -64,13 +75,17 @@ class SSM_OS(Action):
         gap = [r[1:] for r in rows if r[0] == "gap"]
         if len(bounds) != 1 or len(bounds[0]) != 2:
             raise ValueError("Expected one 'bounds Tc Tmin' line from phase_endpoints")
+        traced = cls._bounds(*bounds[0])
+        if not np.allclose([tc, tm], traced, rtol=0, atol=1e-6):
+            raise ValueError("Tc and Tmin must match the PhaseTracer transition within 1e-6 GeV")
         if rho and (len(rho) != 1 or len(rho[0]) != 1):
             raise ValueError("Invalid rho_vac from phase_endpoints")
         if rho:
             cosmology.setdefault("rho_vac", float(rho[0][0]))
         if gap:
             cosmology.setdefault("delta_v", gap)
-        return cls(*params, *bounds[0], **cosmology)
+        # Keep the full precision of the verified bounds for the gap spline.
+        return cls(*params, *traced, **cosmology)
 
     def _free_energy(self, t):
         return self._gap(t), self._gap(t, 1)

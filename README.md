@@ -77,21 +77,24 @@ Temperatures, fields, $S_3$, $H$, and $\beta$ are in GeV. For $B=S_3/T$, `dS3_ov
 
 [SSM_OS](SSM_OS.py) uses PhaseTracer's public [xSM_OSlike model](https://github.com/PhaseTracer/PhaseTracer/blob/918f305f979052f41f91525b03664c77abad0ed1/EffectivePotential/include/models/xSM_OSlike.hpp) in Landau gauge with **Parwani** resummation (flag 1). The [stock example](https://github.com/PhaseTracer/PhaseTracer/blob/918f305f979052f41f91525b03664c77abad0ed1/example/xSM/run_xSM_OSlike.cpp) defaults to Arnold–Espinosa (flag 2) without arguments.
 
-For saved PhaseTracer results, pass `--bounds Tc Tmin` or the Python arguments above. Use `tr.TC` and `max(tr.true_phase.T.front(), tr.false_phase.T.front())` for the same $(0,w)\to(v_h,0)$ transition, without an offset. Require $T_{\min}\ge0$ and $T_c-T_{\min}\ge2$ GeV. Supplying bounds asserts that you have identified the transition. The network needs no numerical bounce values.
+**Both `Tc` and `Tmin` are required.** Compute them with PhaseTracer first, then pass `--bounds Tc Tmin` or the Python arguments above. Use `tr.TC` and `max(tr.true_phase.T.front(), tr.false_phase.T.front())` for the same $(0,w)\to(v_h,0)$ transition, without an offset. Require $T_{\min}\ge0$ and $T_c-T_{\min}\ge2$ GeV. The network needs no numerical bounce values.
 
-For automatic phase tracing, copy [phase_endpoints.cpp](phase_endpoints.cpp) into `example/xSM/` of PhaseTracer revision `918f305`, add `add_executable(phase_endpoints phase_endpoints.cpp)` to that directory's `CMakeLists.txt`, and build the target with the example's dependencies. The driver selects the largest $\gamma\ge0.1$ in this channel and returns the bounds and free energies without computing an action.
+To obtain the bounds, copy [phase_endpoints.cpp](phase_endpoints.cpp) into `example/xSM/` of PhaseTracer revision `918f305`, add `add_executable(phase_endpoints phase_endpoints.cpp)` to that directory's `CMakeLists.txt`, and build the target with the example's dependencies. The driver selects the largest $\gamma\ge0.1$ in this channel. The first output line gives `bounds Tc Tmin`.
 
 ```sh
-python -m ActionPredictor SSM_OS 65 0.1 0.3 --phase-tracer /path/to/PhaseTracer/bin/phase_endpoints
+/path/to/PhaseTracer/bin/phase_endpoints 65 0.1 0.3
+python -m ActionPredictor SSM_OS 65 0.1 0.3 --bounds 109.78131538 66.20590210 \
+    --phase-tracer /path/to/PhaseTracer/bin/phase_endpoints
 ```
 
 ```python
 from ActionPredictor import SSM_OS
-s = SSM_OS.from_phasetracer(65, 0.1, 0.3, "/path/to/PhaseTracer/bin/phase_endpoints")
+s = SSM_OS.from_phasetracer(65, 0.1, 0.3, "/path/to/PhaseTracer/bin/phase_endpoints",
+                            Tc=109.78131538, Tmin=66.20590210)
 s.summary()
 ```
 
-The driver supplies the zero-temperature energy gap between the two axial minima for $H$ and 65 samples of $\Delta V(T)$ for a cubic spline used in $\alpha$. With **bounds alone**, $H$ uses radiation only and $\alpha$ is unavailable. To provide these data manually, use `rho_vac` (`--rho-vac`) in GeV⁴ and the Python argument `delta_v` with ordered $(T,\Delta V)$ rows covering the interval.
+The optional `--phase-tracer` and `from_phasetracer` interfaces check both supplied bounds against the driver output within $10^{-6}$ GeV and use the full-precision values. Use the output of your own build. The driver supplies the zero-temperature energy gap for $H$ and 65 samples of $\Delta V(T)$ for a cubic spline used in $\alpha$. With **bounds alone**, $H$ uses radiation only and $\alpha$ is unavailable. To provide these data manually, use `rho_vac` (`--rho-vac`) in GeV⁴ and the Python argument `delta_v` with ordered $(T,\Delta V)$ rows covering the interval.
 
 ## Models and prediction accuracy
 
