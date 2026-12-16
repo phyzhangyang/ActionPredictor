@@ -86,20 +86,13 @@ class Transition:
             b = self.S3_over_T(t)
         h = self.H(t)
         rate = np.exp(1.5*np.log(b/(2*np.pi))-b)  # Gamma / T^4
-        return t, b, h, rate
-
-    @cached_property
-    def T140(self):
-        if not self.is_FOPT:
-            return None
-        t, b, _, _ = self._history
-        return _crossing(t,-b,-140.)
+        return t, h, rate
 
     @cached_property
     def TN(self):
         if not self.is_FOPT:
             return None
-        t, _, h, rate = self._history
+        t, h, rate = self._history
         count = cumulative_trapezoid(rate*(t/h)**4/t, -t, initial=0.)
         return _crossing(t,count,1.)
 
@@ -107,7 +100,7 @@ class Transition:
     def _growth(self):
         # M_j = integral Gamma/(T'^4 H') R^j dT', R = integral_T^T' vw/H dT.
         # Recursion dM_j/d(-T) = j vw M_(j-1)/H avoids a nested integral.
-        t, _, h, rate = self._history
+        t, h, rate = self._history
         moment = cumulative_trapezoid(rate/h, -t, initial=0.)
         for j in (1,2,3):
             slope = j*self.vw*moment/h
@@ -151,7 +144,7 @@ class Transition:
         print(f"vw={self.vw:g}  gstar={self.gstar:g}  vacuum={self.vacuum}")
         print(f"Tc={self.Tc:.9g} GeV  Tmin={self.Tmin:.9g} GeV")
         print("       T [GeV]      beta/H      beta [GeV]       alpha    shrinking")
-        for name in ("T140","TN","TP","TF"):
+        for name in ("TN","TP","TF"):
             t = getattr(self,name)
             if t is None:
                 print(f"{name:5} no crossing in integrated range")

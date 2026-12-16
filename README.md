@@ -60,7 +60,7 @@ print(s.S3_over_T(85))  # 146.47718
 print(m.is_FOPT, m.Tc, m.Tmin)
 print(m.S3_over_T([55, 60]), m.S3(60), m.dS3_over_T(60))
 print(m.coefficients)
-print(m.T140, m.TN, m.TP, m.TF, m.completed)
+print(m.TN, m.TP, m.TF, m.completed)
 
 if m.TP is not None:
     print(m.beta_over_H(m.TP), m.beta(m.TP), m.alpha(m.TP))
@@ -106,7 +106,6 @@ For [SSM_OS](SSM_OS.py), **you must supply both `Tc` and `Tmin`** in GeV for the
 | Output | Definition |
 | --- | --- |
 | `TN` | One nucleated bubble per Hubble volume on average |
-| `T140` | First crossing of $B=140$ during cooling |
 | `TP`, `TF` | False-vacuum fraction reaches 0.70 and 0.01, respectively |
 | `completed` | The physical false-vacuum volume is shrinking at `TF` |
 | `beta_over_H(T)` | $T\,dB/dT$ |
