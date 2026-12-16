@@ -1,6 +1,6 @@
 # ActionPredictor
 
-ActionPredictor predicts the thermal bounce action $S_3(T)$ and the ratio $B(T)=S_3(T)/T$ for a one-field quartic potential and a two-field, high-temperature singlet model.
+ActionPredictor predicts the thermal bounce action $S_3(T)$ for a one-field quartic potential and a two-field, high-temperature singlet model.
 
 ## Citation
 
