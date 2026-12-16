@@ -8,7 +8,7 @@ import numpy as np
 from .Transition import Transition
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def _weights(name):
     path = Path(__file__).parent / "weights" / (name + ".npz")
     with np.load(path, allow_pickle=False) as archive:
@@ -37,7 +37,7 @@ class Action(Transition):
             if i < 2:
                 e = np.exp(-np.abs(x))
                 x = x * np.where(x >= 0, 1/(1+e), e/(1+e))
-        result = np.exp(x.astype(float)) * scale
+        result = np.exp(x.astype(float) + weights.get("bias", 0.)) * scale
         if not np.all(np.isfinite(result) & (result > 0)):
             raise ValueError("Invalid coefficients outside the model's reliable domain")
         return tuple(map(float, result))

@@ -21,6 +21,8 @@ def _crossing(t, values, level):
 
 
 class Transition:
+    has_alpha = True
+
     def __init__(self, *, vw=1., gstar=106.75, vacuum=True, pf_p=.70, pf_f=.01):
         self.vw, self.gstar, self.pf_p, self.pf_f = map(float,(vw,gstar,pf_p,pf_f))
         if not (0 < self.vw <= 1 and 0 < self.gstar < math.inf and 0 < self.pf_f < self.pf_p < 1):
@@ -45,6 +47,8 @@ class Transition:
         return np.sqrt((self._radiation(t)+(self.rho_vac if self.vacuum else 0.))/3)/MPL_REDUCED
 
     def alpha(self, T):
+        if not self.has_alpha:
+            raise ValueError("alpha requires a free-energy gap table. Use SSM_OS.from_phasetracer or pass delta_v")
         t = self._temperature(T)
         gap, derivative = self._free_energy(t)
         return (gap-t*derivative/4)/self._radiation(t)
@@ -152,6 +156,7 @@ class Transition:
             if t is None:
                 print(f"{name:5} no crossing in integrated range")
             else:
+                alpha = f"{self.alpha(t):11.6g}" if self.has_alpha else f"{'n/a':>11}"
                 print(f"{name:5} {t:10.7g} {self.beta_over_H(t):11.6g} {self.beta(t):15.6g}"
-                      f" {self.alpha(t):11.6g}    {self.shrinking(t)}")
+                      f" {alpha}    {self.shrinking(t)}")
         print("Completion criterion met:",self.completed)
