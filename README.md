@@ -73,29 +73,6 @@ m.plot("curve.png")
 
 Temperatures, fields, $S_3$, $H$, and $\beta$ are in GeV. For $B=S_3/T$, `dS3_over_T(T)` returns $dB/dT$ in inverse GeV. `save` writes $T$, $S_3$, $B$, and $\beta/H$. Create a new instance to change parameters.
 
-## SSM_OS and PhaseTracer
-
-[SSM_OS](SSM_OS.py) uses PhaseTracer's public [xSM_OSlike model](https://github.com/PhaseTracer/PhaseTracer/blob/918f305f979052f41f91525b03664c77abad0ed1/EffectivePotential/include/models/xSM_OSlike.hpp) in Landau gauge with **Parwani** resummation (flag 1). The [stock example](https://github.com/PhaseTracer/PhaseTracer/blob/918f305f979052f41f91525b03664c77abad0ed1/example/xSM/run_xSM_OSlike.cpp) defaults to Arnold–Espinosa (flag 2) without arguments.
-
-**Both `Tc` and `Tmin` are required.** Compute them with PhaseTracer first, then pass `--bounds Tc Tmin` or the Python arguments above. Use `tr.TC` and `max(tr.true_phase.T.front(), tr.false_phase.T.front())` for the same $(0,w)\to(v_h,0)$ transition, without an offset. Require $T_{\min}\ge0$ and $T_c-T_{\min}\ge2$ GeV. The network needs no numerical bounce values.
-
-To obtain the bounds, copy [phase_endpoints.cpp](phase_endpoints.cpp) into `example/xSM/` of PhaseTracer revision `918f305`, add `add_executable(phase_endpoints phase_endpoints.cpp)` to that directory's `CMakeLists.txt`, and build the target with the example's dependencies. The driver selects the largest $\gamma\ge0.1$ in this channel. The first output line gives `bounds Tc Tmin`.
-
-```sh
-/path/to/PhaseTracer/bin/phase_endpoints 65 0.1 0.3
-python -m ActionPredictor SSM_OS 65 0.1 0.3 --bounds 109.78131538 66.20590210 \
-    --phase-tracer /path/to/PhaseTracer/bin/phase_endpoints
-```
-
-```python
-from ActionPredictor import SSM_OS
-s = SSM_OS.from_phasetracer(65, 0.1, 0.3, "/path/to/PhaseTracer/bin/phase_endpoints",
-                            Tc=109.78131538, Tmin=66.20590210)
-s.summary()
-```
-
-The optional `--phase-tracer` and `from_phasetracer` interfaces check both supplied bounds against the driver output within $10^{-6}$ GeV and use the full-precision values. Use the output of your own build. The driver supplies the zero-temperature energy gap for $H$ and 65 samples of $\Delta V(T)$ for a cubic spline used in $\alpha$. With **bounds alone**, $H$ uses radiation only and $\alpha$ is unavailable. To provide these data manually, use `rho_vac` (`--rho-vac`) in GeV⁴ and the Python argument `delta_v` with ordered $(T,\Delta V)$ rows covering the interval.
-
 ## Models and prediction accuracy
 
 - [Quartic](Quartic.py) models decay from the origin in $V=(cT^2-m^2)\phi^2+\kappa\phi^3+\lambda\phi^4$. Pass the squared mass as `m2` in GeV². The valid interval is $T_{\min}\le T<T_c$.
@@ -120,6 +97,10 @@ A curve passes if its integrated relative $L^2$ error is at most 10% over all va
 
 Near $T_{\min}$, the positive polynomial can overestimate small actions. For `SSM_OS`, 66.3% of individual points in the lowest tenth of the interval were within 10%, compared with 97.4% elsewhere. For `SSM_HT`, values outside $0.012\le (T-T_{\min})/(T_c-T_{\min})\le0.975$ are extrapolations.
 
+## SSM_OS and PhaseTracer
+
+For [SSM_OS](SSM_OS.py), **you must supply both `Tc` and `Tmin`** in GeV for the same $(0,w)\to(v_h,0)$ transition. Obtain both values from PhaseTracer's [xSM_OSlike model](https://github.com/PhaseTracer/PhaseTracer/blob/918f305f979052f41f91525b03664c77abad0ed1/EffectivePotential/include/models/xSM_OSlike.hpp) in Landau gauge with Parwani resummation (flag 1).
+
 ## Transition observables
 
 | Output | Definition |
@@ -130,5 +111,7 @@ Near $T_{\min}$, the positive polynomial can overestimate small actions. For `SS
 | `completed` | The physical false-vacuum volume is shrinking at `TF` |
 | `beta_over_H(T)` | $T\,dB/dT$ |
 | `alpha(T)` | $(\Delta V-\frac{T}{4}\frac{d\Delta V}{dT})/\rho_{\rm rad}$, with $\Delta V=V_{\rm false}-V_{\rm true}$ |
+
+For `SSM_OS`, the default is radiation only. Supply `rho_vac` in GeV⁴ for vacuum energy and a table of $(T,\Delta V)$ pairs as `delta_v` for $\alpha$.
 
 Unreached temperature thresholds return `None`. The calculation assumes adiabatic cooling. The defaults are `vw=1`, `gstar=106.75`, `pf_p=0.70`, and `pf_f=0.01`. By default, $H$ includes the zero-temperature energy gap when available. Use `vacuum=False` or `--no-vacuum` for radiation alone. [Calculation details](Transition.py)

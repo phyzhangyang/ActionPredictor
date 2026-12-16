@@ -1,7 +1,4 @@
-"""OS-like Z2 singlet using PhaseTracer xSM_OSlike, Landau gauge and Parwani."""
-from pathlib import Path
-import subprocess
-
+"""OS-like Z2 singlet with external PhaseTracer xSM_OSlike bounds."""
 import numpy as np
 from scipy.interpolate import CubicSpline
 
@@ -40,7 +37,7 @@ class SSM_OS(Action):
     @staticmethod
     def _bounds(Tc, Tmin):
         if Tc is None or Tmin is None:
-            raise ValueError("SSM_OS requires both Tc and Tmin in GeV. Compute them with PhaseTracer first.")
+            raise ValueError("SSM_OS requires both Tc and Tmin in GeV from PhaseTracer's xSM_OSlike model (Parwani).")
         try:
             tc, tm = float(Tc), float(Tmin)
         except (TypeError, ValueError) as exc:
@@ -55,37 +52,6 @@ class SSM_OS(Action):
         if not (10 <= ms <= 120 and .01 <= ls <= .2 and .15 <= lhs <= .6):
             raise ValueError("SSM_OS requires ms in [10,120], ls in [.01,.2], lhs in [.15,.6]")
         return ms, ls, lhs
-
-    @classmethod
-    def from_phasetracer(cls, ms, ls, lhs, executable, *, Tc=None, Tmin=None, **cosmology):
-        """Check the required bounds and load thermodynamics for the same transition."""
-        tc, tm = cls._bounds(Tc, Tmin)
-        params = cls._parameters(ms, ls, lhs)
-        try:
-            result = subprocess.run([str(Path(executable).expanduser().resolve()), *map(str, params)],
-                                    check=True, capture_output=True, text=True, timeout=90)
-        except subprocess.CalledProcessError as exc:
-            raise ValueError(exc.stderr.strip() or "PhaseTracer failed") from exc
-        except subprocess.TimeoutExpired as exc:
-            raise ValueError("PhaseTracer exceeded the 90 second time limit") from exc
-
-        rows = [line.split() for line in result.stdout.splitlines() if line.strip()]
-        bounds = [r[1:] for r in rows if r[0] == "bounds"]
-        rho = [r[1:] for r in rows if r[0] == "rho_vac"]
-        gap = [r[1:] for r in rows if r[0] == "gap"]
-        if len(bounds) != 1 or len(bounds[0]) != 2:
-            raise ValueError("Expected one 'bounds Tc Tmin' line from phase_endpoints")
-        traced = cls._bounds(*bounds[0])
-        if not np.allclose([tc, tm], traced, rtol=0, atol=1e-6):
-            raise ValueError("Tc and Tmin must match the PhaseTracer transition within 1e-6 GeV")
-        if rho and (len(rho) != 1 or len(rho[0]) != 1):
-            raise ValueError("Invalid rho_vac from phase_endpoints")
-        if rho:
-            cosmology.setdefault("rho_vac", float(rho[0][0]))
-        if gap:
-            cosmology.setdefault("delta_v", gap)
-        # Keep the full precision of the verified bounds for the gap spline.
-        return cls(*params, *traced, **cosmology)
 
     def _free_energy(self, t):
         return self._gap(t), self._gap(t, 1)

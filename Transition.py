@@ -48,7 +48,7 @@ class Transition:
 
     def alpha(self, T):
         if not self.has_alpha:
-            raise ValueError("alpha requires a free-energy gap table. Use SSM_OS.from_phasetracer or pass delta_v")
+            raise ValueError("SSM_OS.alpha requires a free-energy gap table supplied as delta_v")
         t = self._temperature(T)
         gap, derivative = self._free_energy(t)
         return (gap-t*derivative/4)/self._radiation(t)

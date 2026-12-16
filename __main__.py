@@ -13,9 +13,7 @@ def main():
             cmd.add_argument(key,type=float)
         if model is SSM_OS:
             cmd.add_argument("--bounds", required=True, nargs=2, type=float, metavar=("Tc","Tmin"),
-                             help="required Tc and Tmin from PhaseTracer in GeV")
-            cmd.add_argument("--phase-tracer", metavar="EXECUTABLE",
-                             help="verify the bounds and load the OS free energies")
+                             help="Tc and Tmin in GeV from PhaseTracer xSM_OSlike (Parwani)")
             cmd.add_argument("--rho-vac", type=float, help="zero-temperature OS gap in GeV^4")
         cmd.add_argument("-T",type=float,nargs="+",help="query temperatures in GeV")
         cmd.add_argument("--vw",type=float,default=1.)
@@ -37,12 +35,7 @@ def main():
                 if args.no_vacuum:
                     parser.error("--rho-vac and --no-vacuum are mutually exclusive")
                 options["rho_vac"] = args.rho_vac
-            if args.phase_tracer:
-                model = SSM_OS.from_phasetracer(*params, args.phase_tracer, **options)
-            else:
-                model = SSM_OS(*params, **options)
-        else:
-            model = args.factory(*params, **options)
+        model = args.factory(*params, **options)
         if args.T:
             if args.factory is SSM_OS and not model.vacuum:
                 print("# H includes radiation only")
