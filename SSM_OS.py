@@ -1,11 +1,10 @@
 """OS-like Z2 singlet with external PhaseTracer xSM_OSlike bounds."""
 import numpy as np
-from scipy.interpolate import CubicSpline
 
-from .Action import Action
+from .Action import ExternalAction
 
 
-class SSM_OS(Action):
+class SSM_OS(ExternalAction):
     """The (0,w) -> (v_h,0) transition identified externally with PhaseTracer.
 
     Tc and Tmin are the unshifted bounds in GeV. Optional rho_vac and
@@ -18,21 +17,7 @@ class SSM_OS(Action):
                  vacuum=None, **cosmology):
         self.Tc, self.Tmin = self._bounds(Tc, Tmin)
         self.ms, self.ls, self.lhs = self._parameters(ms, ls, lhs)
-        self.is_FOPT = True  # The supplied bounds certify the selected channel.
-        self.rho_vac = None if rho_vac is None else float(rho_vac)
-        if vacuum is None:
-            vacuum = self.rho_vac is not None
-        if vacuum and (self.rho_vac is None or not 0 <= self.rho_vac < np.inf):
-            raise ValueError("Vacuum expansion requires a finite, nonnegative OS rho_vac in GeV^4")
-        self.has_alpha = delta_v is not None
-        if self.has_alpha:
-            table = np.asarray(delta_v, dtype=float)
-            if (table.ndim != 2 or table.shape[1] != 2 or len(table) < 4
-                    or not np.isfinite(table).all() or not np.all(np.diff(table[:,0]) > 0)
-                    or table[0,0] > self.Tmin or table[-1,0] < self.Tc):
-                raise ValueError("delta_v needs at least four ordered (T, gap) rows covering [Tmin, Tc]")
-            self._gap = CubicSpline(table[:,0], table[:,1], extrapolate=False)
-        super().__init__(vacuum=vacuum, **cosmology)
+        super().__init__(rho_vac=rho_vac, delta_v=delta_v, vacuum=vacuum, **cosmology)
 
     @staticmethod
     def _bounds(Tc, Tmin):
@@ -52,9 +37,6 @@ class SSM_OS(Action):
         if not (10 <= ms <= 120 and .01 <= ls <= .2 and .15 <= lhs <= .6):
             raise ValueError("SSM_OS requires ms in [10,120], ls in [.01,.2], lhs in [.15,.6]")
         return ms, ls, lhs
-
-    def _free_energy(self, t):
-        return self._gap(t), self._gap(t, 1)
 
     def _features(self):
         # The tree-level ratios condition the regression only. Bounds are external.

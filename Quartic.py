@@ -7,6 +7,7 @@ from .Action import Action
 
 class Quartic(Action):
     spinodal_power = 1.5
+    include_tmin = True
     parameters = ("m2", "kappa", "lam", "c")
 
     def __init__(self, m2, kappa, lam, c, **cosmology):

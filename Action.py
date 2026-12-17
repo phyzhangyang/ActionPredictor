@@ -4,6 +4,7 @@ from pathlib import Path
 from math import comb
 
 import numpy as np
+from scipy.interpolate import CubicSpline
 
 from .Transition import Transition
 
@@ -15,15 +16,30 @@ def _weights(name):
         return dict(archive)
 
 
-def _bernstein(coefficients, u, v):
-    degree = len(coefficients) - 1
+def _bernstein_terms(u, v, coefficients=1., degree=6):
     k = np.arange(degree + 1)
     factors = np.array([comb(degree, i) for i in k]) * coefficients
-    return (factors * u[..., None]**k * v[..., None]**(degree-k)).sum(axis=-1)
+    return factors * u[..., None]**k * v[..., None]**(degree-k)
+
+
+def _action(coefficients, tc, tm, t, power, derivative=False):
+    """Shared reconstruction for independent fits and neural predictions."""
+    width = tc - tm
+    u, v = (t-tm)/width, (tc-t)/width
+    p = _bernstein_terms(u, v, coefficients).sum(axis=-1)
+    shape = u**power
+    prefactor = tc / t / v**2
+    if not derivative:
+        return prefactor * shape * p
+    dp = _bernstein_terms(u, v, 6*np.diff(coefficients), degree=5).sum(axis=-1)
+    dshape = power * u**(power-1) if power else 0.
+    return prefactor * ((shape*dp + dshape*p)/width
+                        + shape*p*(2/(tc-t) - 1/t))
 
 
 class Action(Transition):
     spinodal_power = 0
+    include_tmin = False
 
     @cached_property
     def coefficients(self):
@@ -46,25 +62,15 @@ class Action(Transition):
         if not self.is_FOPT:
             raise ValueError("No first-order transition on the selected branch")
         t = np.asarray(T, dtype=float)
-        lower = t >= self.Tmin if self.spinodal_power else t > self.Tmin
+        lower = t >= self.Tmin if self.include_tmin else t > self.Tmin
         if not np.all(np.isfinite(t) & lower & (t < self.Tc)):
-            left = "[" if self.spinodal_power else "("
+            left = "[" if self.include_tmin else "("
             raise ValueError(f"T must lie in {left}{self.Tmin}, {self.Tc}) GeV")
         return t
 
     def _evaluate(self, T, derivative=False):
         t = self._temperature(T)
-        width = self.Tc - self.Tmin
-        u, v = (t-self.Tmin)/width, (self.Tc-t)/width
-        p = _bernstein(self.coefficients, u, v)
-        shape = u**self.spinodal_power
-        prefactor = self.Tc / t / v**2
-        if not derivative:
-            return prefactor * shape * p
-        dp = _bernstein(6*np.diff(self.coefficients), u, v)
-        dshape = self.spinodal_power * np.sqrt(u) if self.spinodal_power else 0.
-        return prefactor * ((shape*dp + dshape*p)/width
-                            + shape*p*(2/(self.Tc-t) - 1/t))
+        return _action(self.coefficients, self.Tc, self.Tmin, t, self.spinodal_power, derivative)
 
     def S3_over_T(self, T):
         return self._evaluate(T)
@@ -109,3 +115,29 @@ class Action(Transition):
         else:
             fig.savefig(filename, dpi=180)
         return ax
+
+
+class ExternalAction(Action):
+    """A transition with supplied temperature bounds and optional thermodynamics."""
+
+    def __init__(self, *, rho_vac=None, delta_v=None, vacuum=None, **cosmology):
+        self.is_FOPT = True  # The supplied bounds certify the selected channel.
+        self.rho_vac = None if rho_vac is None else float(rho_vac)
+        if self.rho_vac is not None and not 0 <= self.rho_vac < np.inf:
+            raise ValueError("rho_vac must be finite and nonnegative in GeV^4")
+        if vacuum is None:
+            vacuum = self.rho_vac is not None
+        if vacuum and self.rho_vac is None:
+            raise ValueError("Vacuum expansion requires rho_vac in GeV^4")
+        self.has_alpha = delta_v is not None
+        if self.has_alpha:
+            table = np.asarray(delta_v, dtype=float)
+            if (table.ndim != 2 or table.shape[1] != 2 or len(table) < 4
+                    or not np.isfinite(table).all() or not np.all(np.diff(table[:,0]) > 0)
+                    or table[0,0] > self.Tmin or table[-1,0] < self.Tc):
+                raise ValueError("delta_v needs at least four ordered (T, gap) rows covering [Tmin, Tc]")
+            self._gap = CubicSpline(table[:,0], table[:,1], extrapolate=False)
+        super().__init__(vacuum=vacuum, **cosmology)
+
+    def _free_energy(self, t):
+        return self._gap(t), self._gap(t, 1)

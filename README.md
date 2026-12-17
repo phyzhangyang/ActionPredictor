@@ -1,6 +1,6 @@
 # ActionPredictor
 
-ActionPredictor predicts the thermal bounce action $S_3(T)$ for a one-field quartic potential and a two-field singlet model in the high-temperature and OS-like schemes.
+ActionPredictor predicts thermal bounce actions $S_3(T)$ and phase-transition observables. Use a pretrained network for a one-field quartic potential or a two-field singlet model (high-temperature or OS-like), or [train a network on your own curves](#train-a-custom-model).
 
 ## Citation
 
@@ -30,7 +30,7 @@ Ligong Bian, Hongxin Wang, Yang Xiao, Ji-Chong Yang, Jin Min Yang, and Yang Zhan
 
 ## Quick start
 
-Use Python 3.9+ with NumPy and SciPy. All three pretrained networks run offline. Matplotlib is optional for plotting.
+Use Python 3.9+ with NumPy and SciPy for training and prediction. Matplotlib is optional for plotting.
 
 Run these commands from the **parent directory** of `ActionPredictor`. If you downloaded the GitHub ZIP, rename the extracted folder to `ActionPredictor` first.
 
@@ -73,6 +73,54 @@ m.plot("curve.png")
 
 Temperatures, fields, $S_3$, $H$, and $\beta$ are in GeV. For $B=S_3/T$, `dS3_over_T(T)` returns $dB/dT$ in inverse GeV. `save` writes $T$, $S_3$, $B$, and $\beta/H$. Create a new instance to change parameters.
 
+## Train a custom model
+
+Supply numerical curves and the bounds of the same transition. Each row of `curves.npz` describes one parameter point.
+
+| Array | Shape | Contents |
+| --- | --- | --- |
+| `params` | N × D | Model inputs in a fixed column order |
+| `tc`, `tmin` | N each | External bounds in GeV with `0 <= tmin < tc` |
+| `temp`, `target` | N × M each | Temperatures strictly inside the bounds and positive $S_3/T$ values |
+| `mask` | N × M | Optional boolean mask of usable nodes. Otherwise use `NaN` in `target` for missing values |
+| `split` | N | Optional labels 0 for training, 1 for validation, 2 for testing |
+| `scale` | N or N × 7 | Optional positive coefficient factors known at prediction time |
+
+```sh
+python -m ActionPredictor fit curves.npz -o fits.npz
+python -m ActionPredictor train curves.npz -o MyModel.npz
+python -m ActionPredictor score independent.npz MyModel.npz
+python -m ActionPredictor Custom MyModel.npz --params 65 0.1 0.3 --bounds 109.78 66.21 -T 80 85 90
+```
+
+The last command illustrates three inputs. Use your own parameter order, units and bounds. If the original file contains $S_3$, add `--quantity S3` when reading it. To build a file from unequal grids, use `Curves.from_curves(params, tc, tmin, curves).save("curves.npz")` with a list of two-column arrays $(T,S_3/T)$.
+
+```python
+from ActionPredictor import Curves, Custom, fit, train
+
+data = Curves.load("curves.npz")
+coefficients = fit(data)  # optional, one row per curve
+network = train(data, epochs=500)
+network.save("MyModel.npz")
+print(network.report)
+
+m = Custom("MyModel.npz", params=[65, 0.1, 0.3], Tc=109.78, Tmin=66.21)
+print(m.S3_over_T(85), m.TN, m.TP, m.TF)
+m.summary()
+```
+
+For repeated predictions, pass `network` directly to `Custom` or load it once with `Model.load(path)` from `ActionPredictor`. Both bounds are required for each point, with $T_{\min}<T<T_c$. If you trained with coefficient factors, provide the corresponding `scale` or `--scale` at prediction time.
+
+With $u=(T-T_{\min})/(T_c-T_{\min})$, the curve has the form
+
+$$
+B(T)=\frac{T_c}{T}\frac{u^p}{(1-u)^2}\sum_{k=0}^6 b_k {6\choose k}u^k(1-u)^{6-k}.
+$$
+
+- `fit` uses nonnegative least squares on each curve and saves coefficients and same-node errors. The default is $p=0$. For a known lower-endpoint power, use the same `--power` for fitting and training, e.g. `--power 1.5` for the quartic.
+- `train` learns directly from the original curves using a loss on $\log B$. It saves the best validation checkpoint. Defaults are two 96-unit SiLU layers, 500 epochs and batches of 256 curves. Use `--features-only` to supply all network features through `params`. Otherwise the network also uses transformed inputs and temperature ratios.
+- The automatic split groups identical inputs and assigns about 80/10/10 percent to training, validation and testing. Fitting and training skip curves with fewer than four valid nodes. `score` evaluates **all** supplied rows using the metric below. Use an independent file to measure prediction accuracy.
+
 ## Models and prediction accuracy
 
 - [Quartic](Quartic.py) models decay from the origin in $V=(cT^2-m^2)\phi^2+\kappa\phi^3+\lambda\phi^4$. Pass the squared mass as `m2` in GeV². The valid interval is $T_{\min}\le T<T_c$.
@@ -85,7 +133,7 @@ Temperatures, fields, $S_3$, $H$, and $\beta$ are in GeV. For $B=S_3/T$, `dS3_ov
 
 **Improvements since the paper.** Each model uses $T_c$ and $T_{\min}$ from the potential. One network predicts seven positive coefficients of a sixth-degree Bernstein polynomial, trained on $\log B$ from numerical bounce solutions.
 
-**Held-out results for the current models**
+**Held-out results for the three pretrained networks**
 
 | Model | Curves passing | Median error | 90th percentile error |
 | --- | ---: | ---: | ---: |
@@ -111,6 +159,6 @@ For [SSM_OS](SSM_OS.py), **you must supply both `Tc` and `Tmin`** in GeV for the
 | `beta_over_H(T)` | $T\,dB/dT$ |
 | `alpha(T)` | $(\Delta V-\frac{T}{4}\frac{d\Delta V}{dT})/\rho_{\rm rad}$, with $\Delta V=V_{\rm false}-V_{\rm true}$ |
 
-For `SSM_OS`, the default is radiation only. Supply `rho_vac` in GeV⁴ for vacuum energy and a table of $(T,\Delta V)$ pairs as `delta_v` for $\alpha$.
+For `SSM_OS` and `Custom`, the default is radiation only. Supply `rho_vac` in GeV⁴ for vacuum energy. To compute $\alpha$, supply `delta_v` with at least four $(T,\Delta V)$ pairs in increasing temperature order covering $[T_{\min},T_c]$. The CLI accepts `--rho-vac` and `--delta-v gap.dat` (two whitespace-separated columns). Without the table, the summary shows `n/a` for $\alpha$.
 
 Unreached temperature thresholds return `None`. The calculation assumes adiabatic cooling. The defaults are `vw=1`, `gstar=106.75`, `pf_p=0.70`, and `pf_f=0.01`. By default, $H$ includes the zero-temperature energy gap when available. Use `vacuum=False` or `--no-vacuum` for radiation alone. [Calculation details](Transition.py)

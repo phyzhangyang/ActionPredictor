@@ -48,7 +48,7 @@ class Transition:
 
     def alpha(self, T):
         if not self.has_alpha:
-            raise ValueError("SSM_OS.alpha requires a free-energy gap table supplied as delta_v")
+            raise ValueError(f"{type(self).__name__}.alpha requires a free-energy gap table supplied as delta_v")
         t = self._temperature(T)
         gap, derivative = self._free_energy(t)
         return (gap-t*derivative/4)/self._radiation(t)
@@ -135,9 +135,12 @@ class Transition:
     def completed(self):
         return self.TF is not None and bool(self.shrinking(self.TF))
 
+    def _parameter_summary(self):
+        return " ".join(f"{key}={getattr(self,key):g}" for key in self.parameters)
+
     def summary(self):
         print("ActionPredictor", type(self).__name__)
-        print(" ".join(f"{key}={getattr(self,key):g}" for key in self.parameters))
+        print(self._parameter_summary())
         print("First-order transition:", self.is_FOPT)
         if not self.is_FOPT:
             return
