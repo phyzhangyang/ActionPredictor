@@ -73,6 +73,48 @@ m.plot("curve.png")
 
 Temperatures, fields, $S_3$, $H$, and $\beta$ are in GeV. For $B=S_3/T$, `dS3_over_T(T)` returns $dB/dT$ in inverse GeV. `save` writes $T$, $S_3$, $B$, and $\beta/H$. Create a new instance to change parameters.
 
+## Models and prediction accuracy
+
+- [Quartic](Quartic.py) models decay from the origin in $V=(cT^2-m^2)\phi^2+\kappa\phi^3+\lambda\phi^4$. Pass the squared mass as `m2` in GeV². The valid interval is $T_{\min}\le T<T_c$.
+- [SSM_HT](SSM_HT.py) computes the transition conditions and temperatures analytically in the high-temperature $Z_2$-symmetric singlet model. Check `is_FOPT` before querying the action. Both singlet models require $T_{\min}<T<T_c$.
+
+| Model | Training ranges |
+| --- | --- |
+| `Quartic` | `m2` 0.01617–200 GeV², `kappa` −30 to −0.457 GeV, `lam` 0.001187–2, `c` 0.002919–2 |
+| `SSM_HT`, `SSM_OS` | Singlet mass `ms` 10–120 GeV, singlet coupling `ls` 0.01–0.20, portal coupling `lhs` 0.15–0.60 |
+
+**Improvements since the paper.** Each model uses $T_c$ and $T_{\min}$ from the potential. One network predicts seven positive coefficients of a sixth-degree Bernstein polynomial, trained on $\log B$ from numerical bounce solutions.
+
+**Held-out results for the three pretrained networks**
+
+| Model | Curves passing | Median error | 90th percentile error |
+| --- | ---: | ---: | ---: |
+| `Quartic` | 1,578/1,578 (100%) | 0.205% | 0.448% |
+| `SSM_HT` | 326/326 (100%) | 0.675% | 1.429% |
+| `SSM_OS` | 381/382 (99.74%) | 0.805% | 2.161% |
+
+A curve passes if its integrated relative $L^2$ error is at most 10% over all valid points with $1\le B\le1000$. Each singlet model was tested on 512 new potentials at 16 temperatures each. Only curves with at least four points in this window enter the table. These tests measure action accuracy. Derived observables require separate validation.
+
+Near $T_{\min}$, the positive polynomial can overestimate small actions. For `SSM_OS`, 66.3% of individual points in the lowest tenth of the interval were within 10%, compared with 97.4% elsewhere. For `SSM_HT`, values outside $0.012\le (T-T_{\min})/(T_c-T_{\min})\le0.975$ are extrapolations.
+
+## SSM_OS and PhaseTracer
+
+For [SSM_OS](SSM_OS.py), **you must supply both `Tc` and `Tmin`** in GeV for the same $(0,w)\to(v_h,0)$ transition. Obtain both values from PhaseTracer's [xSM_OSlike model](https://github.com/PhaseTracer/PhaseTracer/blob/918f305f979052f41f91525b03664c77abad0ed1/EffectivePotential/include/models/xSM_OSlike.hpp) in Landau gauge with Parwani resummation (flag 1).
+
+## Transition observables
+
+| Output | Definition |
+| --- | --- |
+| `TN` | One nucleated bubble per Hubble volume on average |
+| `TP`, `TF` | False-vacuum fraction reaches 0.70 and 0.01, respectively |
+| `completed` | The physical false-vacuum volume is shrinking at `TF` |
+| `beta_over_H(T)` | $T\,dB/dT$ |
+| `alpha(T)` | $(\Delta V-\frac{T}{4}\frac{d\Delta V}{dT})/\rho_{\rm rad}$, with $\Delta V=V_{\rm false}-V_{\rm true}$ |
+
+For `SSM_OS` and `Custom`, the default is radiation only. Supply `rho_vac` in GeV⁴ for vacuum energy. To compute $\alpha$, supply `delta_v` with at least four $(T,\Delta V)$ pairs in increasing temperature order covering $[T_{\min},T_c]$. The CLI accepts `--rho-vac` and `--delta-v gap.dat` (two whitespace-separated columns). Without the table, the summary shows `n/a` for $\alpha$.
+
+Unreached temperature thresholds return `None`. The calculation assumes adiabatic cooling. The defaults are `vw=1`, `gstar=106.75`, `pf_p=0.70`, and `pf_f=0.01`. By default, $H$ includes the zero-temperature energy gap when available. Use `vacuum=False` or `--no-vacuum` for radiation alone. [Calculation details](Transition.py)
+
 ## Train a custom model
 
 Supply numerical curves and the bounds of the same transition. Each row of `curves.npz` describes one parameter point.
@@ -119,46 +161,4 @@ $$
 
 - `fit` uses nonnegative least squares on each curve and saves coefficients and same-node errors. The default is $p=0$. For a known lower-endpoint power, use the same `--power` for fitting and training, e.g. `--power 1.5` for the quartic.
 - `train` learns directly from the original curves using a loss on $\log B$. It saves the best validation checkpoint. Defaults are two 96-unit SiLU layers, 500 epochs and batches of 256 curves. Use `--features-only` to supply all network features through `params`. Otherwise the network also uses transformed inputs and temperature ratios.
-- The automatic split groups identical inputs and assigns about 80/10/10 percent to training, validation and testing. Fitting and training skip curves with fewer than four valid nodes. `score` evaluates **all** supplied rows using the metric below. Use an independent file to measure prediction accuracy.
-
-## Models and prediction accuracy
-
-- [Quartic](Quartic.py) models decay from the origin in $V=(cT^2-m^2)\phi^2+\kappa\phi^3+\lambda\phi^4$. Pass the squared mass as `m2` in GeV². The valid interval is $T_{\min}\le T<T_c$.
-- [SSM_HT](SSM_HT.py) computes the transition conditions and temperatures analytically in the high-temperature $Z_2$-symmetric singlet model. Check `is_FOPT` before querying the action. Both singlet models require $T_{\min}<T<T_c$.
-
-| Model | Training ranges |
-| --- | --- |
-| `Quartic` | `m2` 0.01617–200 GeV², `kappa` −30 to −0.457 GeV, `lam` 0.001187–2, `c` 0.002919–2 |
-| `SSM_HT`, `SSM_OS` | Singlet mass `ms` 10–120 GeV, singlet coupling `ls` 0.01–0.20, portal coupling `lhs` 0.15–0.60 |
-
-**Improvements since the paper.** Each model uses $T_c$ and $T_{\min}$ from the potential. One network predicts seven positive coefficients of a sixth-degree Bernstein polynomial, trained on $\log B$ from numerical bounce solutions.
-
-**Held-out results for the three pretrained networks**
-
-| Model | Curves passing | Median error | 90th percentile error |
-| --- | ---: | ---: | ---: |
-| `Quartic` | 1,578/1,578 (100%) | 0.205% | 0.448% |
-| `SSM_HT` | 326/326 (100%) | 0.675% | 1.429% |
-| `SSM_OS` | 381/382 (99.74%) | 0.805% | 2.161% |
-
-A curve passes if its integrated relative $L^2$ error is at most 10% over all valid points with $1\le B\le1000$. Each singlet model was tested on 512 new potentials at 16 temperatures each. Only curves with at least four points in this window enter the table. These tests measure action accuracy. Derived observables require separate validation.
-
-Near $T_{\min}$, the positive polynomial can overestimate small actions. For `SSM_OS`, 66.3% of individual points in the lowest tenth of the interval were within 10%, compared with 97.4% elsewhere. For `SSM_HT`, values outside $0.012\le (T-T_{\min})/(T_c-T_{\min})\le0.975$ are extrapolations.
-
-## SSM_OS and PhaseTracer
-
-For [SSM_OS](SSM_OS.py), **you must supply both `Tc` and `Tmin`** in GeV for the same $(0,w)\to(v_h,0)$ transition. Obtain both values from PhaseTracer's [xSM_OSlike model](https://github.com/PhaseTracer/PhaseTracer/blob/918f305f979052f41f91525b03664c77abad0ed1/EffectivePotential/include/models/xSM_OSlike.hpp) in Landau gauge with Parwani resummation (flag 1).
-
-## Transition observables
-
-| Output | Definition |
-| --- | --- |
-| `TN` | One nucleated bubble per Hubble volume on average |
-| `TP`, `TF` | False-vacuum fraction reaches 0.70 and 0.01, respectively |
-| `completed` | The physical false-vacuum volume is shrinking at `TF` |
-| `beta_over_H(T)` | $T\,dB/dT$ |
-| `alpha(T)` | $(\Delta V-\frac{T}{4}\frac{d\Delta V}{dT})/\rho_{\rm rad}$, with $\Delta V=V_{\rm false}-V_{\rm true}$ |
-
-For `SSM_OS` and `Custom`, the default is radiation only. Supply `rho_vac` in GeV⁴ for vacuum energy. To compute $\alpha$, supply `delta_v` with at least four $(T,\Delta V)$ pairs in increasing temperature order covering $[T_{\min},T_c]$. The CLI accepts `--rho-vac` and `--delta-v gap.dat` (two whitespace-separated columns). Without the table, the summary shows `n/a` for $\alpha$.
-
-Unreached temperature thresholds return `None`. The calculation assumes adiabatic cooling. The defaults are `vw=1`, `gstar=106.75`, `pf_p=0.70`, and `pf_f=0.01`. By default, $H$ includes the zero-temperature energy gap when available. Use `vacuum=False` or `--no-vacuum` for radiation alone. [Calculation details](Transition.py)
+- The automatic split groups identical inputs and assigns about 80/10/10 percent to training, validation and testing. Fitting and training skip curves with fewer than four valid nodes. `score` evaluates **all** supplied rows using the [curve error metric](#models-and-prediction-accuracy). Use an independent file to measure prediction accuracy.
