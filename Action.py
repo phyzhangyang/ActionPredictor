@@ -9,7 +9,7 @@ from scipy.interpolate import CubicSpline
 from .Transition import Transition
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=4)
 def _weights(name):
     path = Path(__file__).parent / "weights" / (name + ".npz")
     with np.load(path, allow_pickle=False) as archive:
@@ -37,7 +37,56 @@ def _action(coefficients, tc, tm, t, power, derivative=False):
                         + shape*p*(2/(tc-t) - 1/t))
 
 
-class Action(Transition):
+class ActionCurve(Transition):
+    """Thermal action, derivatives, tabulation and plotting on a usable interval."""
+
+    def S3_over_T(self, T):
+        return self._evaluate(T)
+
+    def S3(self, T):
+        return np.asarray(T) * self.S3_over_T(T)
+
+    def dS3_over_T(self, T):
+        """Derivative of S3/T with respect to temperature, in GeV^-1."""
+        return self._evaluate(T, derivative=True)
+
+    def _grid(self, points):
+        if not self.is_FOPT or points < 2:
+            raise ValueError("A transition and at least two points are required")
+        lo, hi = self.action_bounds
+        return lo + (hi-lo)*np.linspace(.001, .999, points)
+
+    def save(self, filename="action.dat", points=1000):
+        t = self._grid(points)
+        b = self.S3_over_T(t)
+        np.savetxt(filename, np.column_stack((t,t*b,b,self.beta_over_H(t))),
+                   header="T_GeV S3_GeV S3_over_T beta_over_H")
+
+    def plot(self, filename=None, points=1000):
+        t = self._grid(points)
+        if filename is None:
+            import matplotlib.pyplot as plt
+            fig, ax = plt.subplots(layout="constrained")
+        else:
+            from matplotlib.figure import Figure
+            fig = Figure(layout="constrained")
+            ax = fig.subplots()
+        ax.semilogy(t, self.S3_over_T(t), color="#155d75")
+        for label, color in zip(("TN","TP","TF"), ("#ba5128","#008364","#8959a5")):
+            temp = getattr(self, label)
+            if temp is not None:
+                ax.axvline(temp, color=color, ls="--", label=f"{label} = {temp:.4g} GeV")
+        if ax.get_legend_handles_labels()[0]:
+            ax.legend()
+        ax.set(xlabel="T [GeV]", ylabel=r"$S_3/T$", title=type(self).__name__)
+        if filename is None:
+            plt.show()
+        else:
+            fig.savefig(filename, dpi=180)
+        return ax
+
+
+class Action(ActionCurve):
     spinodal_power = 0
     include_tmin = False
 
@@ -71,50 +120,6 @@ class Action(Transition):
     def _evaluate(self, T, derivative=False):
         t = self._temperature(T)
         return _action(self.coefficients, self.Tc, self.Tmin, t, self.spinodal_power, derivative)
-
-    def S3_over_T(self, T):
-        return self._evaluate(T)
-
-    def S3(self, T):
-        return np.asarray(T) * self.S3_over_T(T)
-
-    def dS3_over_T(self, T):
-        """Derivative of S3/T with respect to temperature, in GeV^-1."""
-        return self._evaluate(T, derivative=True)
-
-    def _grid(self, points):
-        if not self.is_FOPT or points < 2:
-            raise ValueError("A transition and at least two points are required")
-        return self.Tmin + (self.Tc-self.Tmin)*np.linspace(.001, .999, points)
-
-    def save(self, filename="action.dat", points=1000):
-        t = self._grid(points)
-        b = self.S3_over_T(t)
-        np.savetxt(filename, np.column_stack((t,t*b,b,self.beta_over_H(t))),
-                   header="T_GeV S3_GeV S3_over_T beta_over_H")
-
-    def plot(self, filename=None, points=1000):
-        t = self._grid(points)
-        if filename is None:
-            import matplotlib.pyplot as plt
-            fig, ax = plt.subplots(layout="constrained")
-        else:
-            from matplotlib.figure import Figure
-            fig = Figure(layout="constrained")
-            ax = fig.subplots()
-        ax.semilogy(t, self.S3_over_T(t), color="#155d75")
-        for label, color in zip(("TN","TP","TF"), ("#ba5128","#008364","#8959a5")):
-            temp = getattr(self, label)
-            if temp is not None:
-                ax.axvline(temp, color=color, ls="--", label=f"{label} = {temp:.4g} GeV")
-        if ax.get_legend_handles_labels()[0]:
-            ax.legend()
-        ax.set(xlabel="T [GeV]", ylabel=r"$S_3/T$", title=type(self).__name__)
-        if filename is None:
-            plt.show()
-        else:
-            fig.savefig(filename, dpi=180)
-        return ax
 
 
 class ExternalAction(Action):

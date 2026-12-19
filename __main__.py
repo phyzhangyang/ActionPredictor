@@ -5,11 +5,12 @@ from pathlib import Path
 
 import numpy as np
 
-from . import Quartic, SSM_HT, SSM_OS, Custom, Curves, Model, errors, fit, summarize, train
+from . import Quartic, AbelianHiggs, SSM_HT, SSM_OS, Custom, Curves, Model, errors, fit, summarize, train
 
 
 def _prediction_commands(commands):
     for model, description in ((Quartic, "one-field quartic potential"),
+                               (AbelianHiggs, "Abelian Higgs model at LO + NLO (M, g squared, lambda)"),
                                (SSM_HT, "high-temperature singlet model"),
                                (SSM_OS, "OS-like singlet with supplied bounds"),
                                (Custom, "use a network produced by train")):
@@ -103,10 +104,12 @@ def _predict(args):
     if args.T:
         if args.factory in (SSM_OS, Custom) and not model.vacuum:
             print("# H includes radiation only")
-        print("T_GeV  S3_GeV  S3/T  beta/H  beta_GeV  alpha")
+        separate = args.factory is AbelianHiggs
+        print("T_GeV  S3_GeV  S3/T  beta/H  beta_GeV  alpha" + ("  B0  B1" if separate else ""))
         for t in args.T:
             alpha = model.alpha(t) if model.has_alpha else "n/a"
-            print(t, model.S3(t), model.S3_over_T(t), model.beta_over_H(t), model.beta(t), alpha)
+            extra = (model.B0(t), model.B1(t)) if separate else ()
+            print(t, model.S3(t), model.S3_over_T(t), model.beta_over_H(t), model.beta(t), alpha, *extra)
     else:
         model.summary()
     if args.save:

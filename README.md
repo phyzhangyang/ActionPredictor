@@ -1,6 +1,6 @@
 # ActionPredictor
 
-ActionPredictor predicts thermal bounce actions $S_3(T)$ and phase-transition observables. Use a pretrained network for a one-field quartic potential or a two-field singlet model (high-temperature or OS-like), or [train a network on your own curves](#train-a-custom-model).
+ActionPredictor predicts thermal bounce actions $S_3(T)$ and phase-transition observables. Choose a pretrained model for a quartic potential, the [Abelian Higgs model](#abelian-higgs-model) or a singlet extension of the Standard Model, or [train a network on your own curves](#train-a-custom-model).
 
 ## Citation
 
@@ -37,6 +37,7 @@ Run these commands from the **parent directory** of `ActionPredictor`. If you do
 ```sh
 python -m pip install numpy scipy matplotlib
 python -m ActionPredictor Quartic 100 -10 0.1 0.1
+python -m ActionPredictor AbelianHiggs 100 0.1 0.001 -T 475 480
 python -m ActionPredictor SSM_HT 65 0.1 0.3
 python -m ActionPredictor SSM_HT 65 0.1 0.3 -T 55 60
 python -m ActionPredictor SSM_HT 65 0.1 0.3 --vw 0.6 --save action.dat --plot curve.png
@@ -83,9 +84,9 @@ Temperatures, fields, $S_3$, $H$, and $\beta$ are in GeV. For $B=S_3/T$, `dS3_ov
 | `Quartic` | `m2` 0.01617–200 GeV², `kappa` −30 to −0.457 GeV, `lam` 0.001187–2, `c` 0.002919–2 |
 | `SSM_HT`, `SSM_OS` | Singlet mass `ms` 10–120 GeV, singlet coupling `ls` 0.01–0.20, portal coupling `lhs` 0.15–0.60 |
 
-**Improvements since the paper.** Each model uses $T_c$ and $T_{\min}$ from the potential. One network predicts seven positive coefficients of a sixth-degree Bernstein polynomial, trained on $\log B$ from numerical bounce solutions.
+**Improvements since the paper.** The quartic and singlet models use $T_c$ and $T_{\min}$ from the potential. Each network predicts seven positive coefficients of a sixth-degree Bernstein polynomial, trained on $\log B$ from numerical bounce solutions.
 
-**Held-out results for the three pretrained networks**
+**Held-out results for the Bernstein networks**
 
 | Model | Curves passing | Median error | 90th percentile error |
 | --- | ---: | ---: | ---: |
@@ -96,6 +97,25 @@ Temperatures, fields, $S_3$, $H$, and $\beta$ are in GeV. For $B=S_3/T$, `dS3_ov
 A curve passes if its integrated relative $L^2$ error is at most 10% over all valid points with $1\le B\le1000$. Each singlet model was tested on 512 new potentials at 16 temperatures each. Only curves with at least four points in this window enter the table. These tests measure action accuracy. Derived observables require separate validation.
 
 Near $T_{\min}$, the positive polynomial can overestimate small actions. For `SSM_OS`, 66.3% of individual points in the lowest tenth of the interval were within 10%, compared with 97.4% elsewhere. For `SSM_HT`, values outside $0.012\le (T-T_{\min})/(T_c-T_{\min})\le0.975$ are extrapolations.
+
+## Abelian Higgs model
+
+[AbelianHiggs](AbelianHiggs.py) predicts $B=S_3/T=B_0+B_1$ for a charge-one scalar with $\mu^2=-M^2/2$. Enter $M$ in GeV and the couplings at scale $M$. The supported range is $0.07\le g^2\le0.14$ and $0.0005\le\lambda\le0.0015$. The second argument is **the squared gauge coupling**.
+
+```python
+from ActionPredictor import AbelianHiggs
+
+ah = AbelianHiggs(M=100, g2=0.1, lam=0.001)
+print(ah.Tmin, ah.Tc, ah.action_bounds)
+print(ah.B0(475), ah.B1(475), ah.S3_over_T(475))  # 238.06, -142.09, 95.97
+print(ah.TN, ah.TP, ah.TF, ah.beta_over_H(ah.TP), ah.alpha(ah.TP))
+```
+
+The implementation follows [Löfgren et al.](https://doi.org/10.1103/PhysRevLett.130.251801) and the [three-dimensional EFT calculation](https://arxiv.org/abs/2112.08912), Eqs. (3.22)–(3.24) and Appendix A. Couplings run to $T$ at one loop. We choose the 3D scale so that the NLO potential difference vanishes at LO degeneracy for the matched couplings. The NLO term includes both the potential and the gradient correction on the LO bounce. A single hidden layer with 384 fixed tanh units and two trained linear outputs predicts the rescaled integrals. A cubic spline gives $dB/dT$.
+
+`Tmin` and `Tc` denote the LO spinodal and degeneracy temperatures. `component_bounds` covers $0.15\le q\le0.95$, where $q$ is the LO curvature at the origin divided by its critical value at the same matched couplings. `B0` and `B1` are available throughout this interval. The sum can become negative at low temperature. `S3_over_T` and the transition integrals use `action_bounds`, from $B=1$ to $q=0.95$. Large $\lvert B_1\rvert/B_0$ signals poor perturbative convergence. The free-energy gap for $\alpha$ uses the LO and NLO potentials at the LO minima. The default vacuum energy in $H$ is the tree-level gap $M^4/(16\lambda)$.
+
+**Validation.** Training used 8,192 direct bounce solutions. On 512 independent curves with 16 temperatures each, all passed the relative $L^2$ test above (6,613 points in the action window). The median relative error was $3.0\times10^{-8}$ as a fraction. This measures interpolation of the chosen EFT calculation. Theoretical uncertainties can be much larger. At the example point, $B(475)$ and $B(480)$ differ by about −2.6% and +1.1% from the [published Fig. 1](https://journals.aps.org/prl/pdf/10.1103/PhysRevLett.130.251801#page=6) read from the plot. Agreement deteriorates near the low-temperature endpoint.
 
 ## SSM_OS and PhaseTracer
 

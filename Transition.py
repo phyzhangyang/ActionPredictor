@@ -59,14 +59,20 @@ class Transition:
     def beta(self, T):
         return self.H(T)*self.beta_over_H(T)
 
+    @property
+    def action_bounds(self):
+        """Integration limits, which can be narrower than the metastability interval."""
+        return self.Tmin, self.Tc
+
     @cached_property
     def _history(self):
         # Extra points near both endpoints resolve narrow nucleation windows
         # and the low-temperature tail of a singlet metastable down to zero.
         edge = np.geomspace(1e-8,.1,4096)
         u = np.unique(np.r_[edge,np.linspace(.1,.9,16385),1-edge])
-        t = np.unique(self.Tmin+(self.Tc-self.Tmin)*u)[::-1]
-        t = t[(t>self.Tmin)&(t<self.Tc)]
+        lo, hi = self.action_bounds
+        t = np.unique(lo+(hi-lo)*u)[::-1]
+        t = t[(t>lo)&(t<hi)]
         if len(t)<2:
             raise ValueError("Temperature interval below floating-point resolution")
         # Resolve the exponential rate even when B changes by order one
