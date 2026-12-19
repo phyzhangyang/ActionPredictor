@@ -9,7 +9,7 @@ from scipy.interpolate import CubicSpline
 from .Transition import Transition
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=6)
 def _weights(name):
     path = Path(__file__).parent / "weights" / (name + ".npz")
     with np.load(path, allow_pickle=False) as archive:

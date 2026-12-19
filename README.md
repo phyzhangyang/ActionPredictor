@@ -84,7 +84,7 @@ Temperatures, fields, $S_3$, $H$, and $\beta$ are in GeV. For $B=S_3/T$, `dS3_ov
 | `Quartic` | `m2` 0.01617–200 GeV², `kappa` −30 to −0.457 GeV, `lam` 0.001187–2, `c` 0.002919–2 |
 | `SSM_HT`, `SSM_OS` | Singlet mass `ms` 10–120 GeV, singlet coupling `ls` 0.01–0.20, portal coupling `lhs` 0.15–0.60 |
 
-**Improvements since the paper.** The quartic and singlet models use $T_c$ and $T_{\min}$ from the potential. Each network predicts seven positive coefficients of a sixth-degree Bernstein polynomial, trained on $\log B$ from numerical bounce solutions.
+**Improvements since the paper.** The quartic and singlet models use $T_c$ and $T_{\min}$ from the potential. The default networks learn from numerical values of $\log B$ and predict seven positive coefficients of a sixth-degree Bernstein polynomial.
 
 **Held-out results for the Bernstein networks**
 
@@ -96,7 +96,7 @@ Temperatures, fields, $S_3$, $H$, and $\beta$ are in GeV. For $B=S_3/T$, `dS3_ov
 
 A curve passes if its integrated relative $L^2$ error is at most 10% over all valid points with $1\le B\le1000$. Each singlet model was tested on 512 new potentials at 16 temperatures each. Only curves with at least four points in this window enter the table. These tests measure action accuracy. Derived observables require separate validation.
 
-Near $T_{\min}$, the positive polynomial can overestimate small actions. For `SSM_OS`, 66.3% of individual points in the lowest tenth of the interval were within 10%, compared with 97.4% elsewhere. For `SSM_HT`, values outside $0.012\le (T-T_{\min})/(T_c-T_{\min})\le0.975$ are extrapolations.
+Near $T_{\min}$, the positive polynomial can overestimate small actions. For the default `SSM_OS` model, 66.3% of individual points in the lowest tenth of the interval were within 10%, compared with 97.4% elsewhere. For `SSM_HT`, values outside $0.012\le (T-T_{\min})/(T_c-T_{\min})\le0.975$ are extrapolations.
 
 ## Abelian Higgs model
 
@@ -120,6 +120,32 @@ The implementation follows [Löfgren et al.](https://doi.org/10.1103/PhysRevLett
 ## SSM_OS and PhaseTracer
 
 For [SSM_OS](SSM_OS.py), **you must supply both `Tc` and `Tmin`** in GeV for the same $(0,w)\to(v_h,0)$ transition. Obtain both values from PhaseTracer's [xSM_OSlike model](https://github.com/PhaseTracer/PhaseTracer/blob/918f305f979052f41f91525b03664c77abad0ed1/EffectivePotential/include/models/xSM_OSlike.hpp) in Landau gauge with Parwani resummation (flag 1).
+
+### Choosing an SSM_OS predictor
+
+Use `method="bernstein"` (default) or select one of two experimental networks. The CLI accepts `--method plus6` or `--method pointwise`.
+
+```python
+from ActionPredictor import SSM_OS
+
+s = SSM_OS(65, 0.1, 0.3, Tc=109.78131538, Tmin=66.20590210, method="pointwise")
+print(s.S3_over_T([80, 85, 90]), s.beta_over_H(85))
+```
+
+Let $u=(T-T_{\min})/(T_c-T_{\min})$ and $R=(T/T_c)(1-u)^2 B(T)$.
+
+- `plus6` predicts the whole curve in one pass. It uses $\log R=P_6(u)+p\log u$, where $P_6$ is a sixth-degree Bernstein polynomial. For this method, `coefficients` returns the seven polynomial coefficients and the nonnegative power $p$, fixed to zero for $T_{\min}=0$.
+- `pointwise` evaluates an MLP at each requested temperature to predict $\log R$. It accepts arrays and computes derivatives by the chain rule. It has no curve coefficients.
+
+**Curve accuracy.** We compared all three methods on the same 382 eligible curves (4,561 temperatures) using the relative $L^2$ criterion above. We reused this sample during method development. The sampled range was $0.04\le u\le0.94$.
+
+| Method | Curves passing | Median error | 90th percentile error |
+| --- | ---: | ---: | ---: |
+| `bernstein` | 381/382 | 0.805% | 2.161% |
+| `plus6` | 381/382 | 0.429% | 1.366% |
+| `pointwise` | 382/382 | 0.362% | 1.287% |
+
+**PhaseTracer tolerance check.** We recomputed $B$ at one fixed temperature per potential near $B=140$ with shooting tolerances `xtol` and `phitol` set to $10^{-4}$, $10^{-5}$ and $10^{-6}$. Of 96 points, 83 had consistent bounds, `fRatio` at most 0.05 in all runs and agreement within 1% between the two tightest runs. Against the tightest reference, median absolute relative errors were 1.035% (Bernstein), 0.685% (Plus6) and 0.381% (pointwise). The pointwise median was 0.368% at the default tolerance. This check cannot rule out systematic errors shared by all three solver runs.
 
 ## Transition observables
 

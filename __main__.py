@@ -23,6 +23,9 @@ def _prediction_commands(commands):
         else:
             for key in model.parameters:
                 cmd.add_argument(key, type=float)
+        if model is SSM_OS:
+            cmd.add_argument("--method", choices=SSM_OS.methods, default="bernstein",
+                             help="SSM_OS predictor (default bernstein, experimental plus6 or pointwise)")
         if model in (SSM_OS, Custom):
             source = " from PhaseTracer xSM_OSlike (Parwani)" if model is SSM_OS else ""
             cmd.add_argument("--bounds", required=True, nargs=2, type=float, metavar=("Tc", "Tmin"),
@@ -86,6 +89,8 @@ def _predict(args):
     options = dict(vw=args.vw, gstar=args.gstar, pf_p=args.pf_p, pf_f=args.pf_f)
     if args.no_vacuum:
         options["vacuum"] = False
+    if args.factory is SSM_OS:
+        options["method"] = args.method
     if args.factory in (SSM_OS, Custom):
         options["Tc"], options["Tmin"] = args.bounds
         if args.rho_vac is not None:
